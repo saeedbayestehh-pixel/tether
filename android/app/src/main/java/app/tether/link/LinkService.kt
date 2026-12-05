@@ -16,6 +16,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import app.tether.R
@@ -29,11 +30,19 @@ import org.json.JSONObject
 class LinkService : Service() {
     private lateinit var app: TetherApp
     private var ble: BlePeripheral? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private val uiListener: () -> Unit = { updateNotification() }
 
+    @android.annotation.SuppressLint("WakelockTimeout")
     override fun onCreate() {
         super.onCreate()
         app = application as TetherApp
+        wakeLock = runCatching {
+            getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tether:link")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_LINK, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         else startForeground(NOTIF_LINK, notification())   // Android 8-9: no service types
         running = this
@@ -98,6 +107,8 @@ class LinkService : Service() {
         runCatching { unregisterReceiver(aclReceiver) }
         LinkLog.add("service stopped")
         ble?.stop()
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
         super.onDestroy()
     }
 
