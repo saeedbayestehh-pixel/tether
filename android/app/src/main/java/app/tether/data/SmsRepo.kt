@@ -215,18 +215,13 @@ class SmsRepo(private val ctx: Context) {
     companion object { const val TAG = "Tether" }
 }
 
-/** SMS_RECEIVED: nudge the provider poll (the observer also fires). */
+/** SMS_RECEIVED: nudge the provider poll (the observer also fires) without blocking the broadcast with goAsync. */
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as TetherApp
-        val pending = goAsync()
         Thread {
-            try {
-                Thread.sleep(1500) // let the default SMS app store it
-                runCatching { app.hub.pollSms() }
-            } finally {
-                pending.finish()
-            }
+            Thread.sleep(1500) // let the default SMS app store it
+            runCatching { app.hub.pollSms() }
         }.start()
     }
 }
